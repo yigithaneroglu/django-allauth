@@ -717,7 +717,10 @@ class RequestLoginCodeForm(forms.Form):
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        self._has_email = LoginMethod.EMAIL in app_settings.LOGIN_METHODS
+        self._has_email = (
+            LoginMethod.EMAIL in app_settings.LOGIN_METHODS
+            or app_settings.LOGIN_BY_CODE_AUTO_SIGNUP
+        )
         self._has_phone = LoginMethod.PHONE in app_settings.LOGIN_METHODS
         if self._has_phone:
             adapter = get_adapter()
@@ -737,6 +740,12 @@ class RequestLoginCodeForm(forms.Form):
         email = cleaned_data.get("email")
         if email and phone:
             raise adapter.validation_error("select_only_one")
+        if (
+            app_settings.LOGIN_BY_CODE_AUTO_SIGNUP
+            and not self.errors
+            and not (email or phone)
+        ):
+            self.add_error("email", self.fields["email"].error_messages["required"])
         return cleaned_data
 
     def clean_phone(self) -> str:
@@ -756,17 +765,20 @@ class RequestLoginCodeForm(forms.Form):
         adapter = get_adapter()
         email = self.cleaned_data["email"]
         if email:
+            auto_signup = app_settings.LOGIN_BY_CODE_AUTO_SIGNUP
             users = filter_users_by_email(
-                email, is_active=True, prefer_verified=True, for_login=True
+                email,
+                is_active=None if auto_signup else True,
+                prefer_verified=True,
+                for_login=True,
             )
-            if not app_settings.PREVENT_ENUMERATION:
-                if not users:
-                    raise adapter.validation_error("unknown_email")
+            if not users and not auto_signup and not app_settings.PREVENT_ENUMERATION:
+                raise adapter.validation_error("unknown_email")
+            self._user = users[0] if users else None
             if not ratelimit.consume(
                 context.request, action="request_login_code", key=email.lower()
             ):
                 raise adapter.validation_error("too_many_login_attempts")
-            self._user = users[0] if users else None
         return email
 
 
