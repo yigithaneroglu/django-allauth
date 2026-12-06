@@ -1,12 +1,15 @@
 from http import HTTPStatus
 from unittest.mock import ANY, patch
 
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 
 import pytest
 
 from allauth import app_settings as allauth_settings
 from allauth.account.authentication import get_authentication_records
+from allauth.account.forms import SignupForm
 from allauth.account.internal.stagekit import LOGIN_SESSION_KEY
 from allauth.account.models import EmailAddress
 from allauth.account.stages import LoginByCodeStage
@@ -59,6 +62,70 @@ def test_login_by_code(client, user, request_login_by_code):
         "email": user.email,
         "at": ANY,
     }
+
+
+@pytest.mark.parametrize(
+    "account", ["new", "existing", "created_after_request", "inactive"]
+)
+def test_login_by_code_auto_signup(
+    client, db, settings, user_factory, request_login_by_code, mailoutbox, account
+):
+    settings.ACCOUNT_LOGIN_BY_CODE_AUTO_SIGNUP = True
+    settings.ACCOUNT_PREVENT_ENUMERATION = False
+    settings.ACCOUNT_SIGNUP_FIELDS = ["email*"]
+    settings.ACCOUNT_EMAIL_VERIFICATION = "mandatory"
+    email = "test@example.org"
+    if account in ("existing", "inactive"):
+        user_factory(email=email, is_active=account == "existing")
+    code = request_login_by_code(client, email)
+    if account in ("new", "created_after_request"):
+        assert not EmailAddress.objects.filter(email=email).exists()
+    if account == "created_after_request":
+        user_factory(email=email)
+
+    resp = client.post(
+        reverse("account_confirm_login_code"), data={"code": code, "next": "/foo"}
+    )
+    address = EmailAddress.objects.get(email=email)
+    assert address.verified
+    assert len(mailoutbox) == 1
+    assert LOGIN_SESSION_KEY not in client.session
+    if account == "inactive":
+        assert resp.url == reverse("account_inactive")
+        assert "_auth_user_id" not in client.session
+    else:
+        assert resp.url == "/foo"
+        assert client.session["_auth_user_id"] == str(address.user_id)
+        assert address.user.has_usable_password() == (account != "new")
+
+
+class RejectingSignupForm(SignupForm):
+    def clean(self):
+        raise ValidationError("Signup rejected.")
+
+
+@pytest.mark.parametrize(
+    "blocked_by", ["required_field", "custom_validation", "closed"]
+)
+def test_login_by_code_auto_signup_falls_back_to_signup(
+    client, db, settings, request_login_by_code, blocked_by
+):
+    settings.ACCOUNT_LOGIN_BY_CODE_AUTO_SIGNUP = True
+    settings.ACCOUNT_SIGNUP_FIELDS = ["email*"]
+    if blocked_by == "required_field":
+        settings.ACCOUNT_SIGNUP_FIELDS += ["password1*"]
+    elif blocked_by == "custom_validation":
+        settings.ACCOUNT_FORMS = {"signup": f"{__name__}.RejectingSignupForm"}
+
+    code = request_login_by_code(client, "test@example.org")
+    with patch(
+        "allauth.account.adapter.DefaultAccountAdapter.is_open_for_signup",
+        return_value=blocked_by != "closed",
+    ):
+        resp = client.post(reverse("account_confirm_login_code"), data={"code": code})
+    assert resp.url == reverse("account_signup")
+    assert not get_user_model().objects.exists()
+    assert LOGIN_SESSION_KEY not in client.session
 
 
 def test_login_by_code_resend_limited(

@@ -15,6 +15,7 @@ class BaseConfirmAuthenticationCodeProcess(AbstractCodeVerificationProcess):
     request: HttpRequest
     stage: Any
     reauthentication: bool = False
+    send_code_to_unknown_email: bool = False
 
     def send(self, skip_enumeration_mails: bool = False) -> None:
         email = self.state.get("email")
@@ -61,7 +62,7 @@ class BaseConfirmAuthenticationCodeProcess(AbstractCodeVerificationProcess):
 
     def send_by_email(self, email: str, skip_enumeration_mails: bool = False) -> None:
         adapter = get_adapter()
-        if self.user:
+        if self.send_code_to_unknown_email or self.user:
             code = self.generate_code()
             context = {
                 "request": self.request,

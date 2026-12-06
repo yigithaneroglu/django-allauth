@@ -40,6 +40,39 @@ def test_login_by_code(headless_reverse, user, client, mailoutbox, get_last_logi
     assert data["meta"]["is_authenticated"]
 
 
+@pytest.mark.parametrize("requires_password", [False, True])
+def test_login_by_code_auto_signup(
+    headless_reverse, client, db, settings, get_last_login_code, requires_password
+):
+    settings.ACCOUNT_LOGIN_BY_CODE_AUTO_SIGNUP = True
+    settings.ACCOUNT_SIGNUP_FIELDS = ["email*"]
+    if requires_password:
+        settings.ACCOUNT_SIGNUP_FIELDS += ["password1*"]
+    email = "test@example.org"
+    resp = client.post(
+        headless_reverse("headless:account:request_login_code"),
+        data={"email": email},
+        content_type="application/json",
+    )
+    assert resp.status_code == HTTPStatus.UNAUTHORIZED
+    assert not EmailAddress.objects.filter(email=email).exists()
+    resp = client.post(
+        headless_reverse("headless:account:confirm_login_code"),
+        data={"code": get_last_login_code()},
+        content_type="application/json",
+    )
+    if requires_password:
+        assert resp.status_code == HTTPStatus.UNAUTHORIZED
+        flows = resp.json()["data"]["flows"]
+        assert {"id": Flow.SIGNUP} in flows
+        assert not any(flow.get("is_pending") for flow in flows)
+        assert not EmailAddress.objects.filter(email=email).exists()
+    else:
+        assert resp.status_code == HTTPStatus.OK
+        assert resp.json()["meta"]["is_authenticated"]
+        assert EmailAddress.objects.get(email=email).verified
+
+
 def test_login_by_code_rate_limit(
     headless_reverse, user, client, mailoutbox, settings, enable_cache
 ):

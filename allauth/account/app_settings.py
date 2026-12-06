@@ -569,6 +569,12 @@ class AppSettings:
         return self._setting("LOGIN_BY_CODE_ENABLED", False)
 
     @property
+    def LOGIN_BY_CODE_AUTO_SIGNUP(self) -> bool:
+        return self.LOGIN_BY_CODE_ENABLED and self._setting(
+            "LOGIN_BY_CODE_AUTO_SIGNUP", False
+        )
+
+    @property
     def LOGIN_BY_CODE_TRUST_ENABLED(self) -> bool:
         return self._setting("LOGIN_BY_CODE_TRUST_ENABLED", False)
 

@@ -104,6 +104,16 @@ Login
   Login".  This setting controls whether or not this method of logging in is
   enabled.
 
+``ACCOUNT_LOGIN_BY_CODE_AUTO_SIGNUP`` (default: ``False``)
+  Allow a user-initiated email login code to also register a new account.
+  Requires ``ACCOUNT_LOGIN_BY_CODE_ENABLED``. The same code email is sent
+  for existing and new addresses. After verification, a new account is
+  created only if signup is open and the configured signup form accepts
+  the verified email as its sole input. Configure ``ACCOUNT_SIGNUP_FIELDS``
+  accordingly, for example ``["email*"]``. If the form requires additional
+  input, the regular flow redirects to signup and the headless flow returns
+  the available authentication flows, including signup when open.
+
 ``ACCOUNT_LOGIN_BY_CODE_TRUST_ENABLED`` (default: ``False``)
   Indicates whether the MFA "Trust this browser?" functionality is to be enabled
   for logging in by code. Note that this requires the MFA app to be installed.

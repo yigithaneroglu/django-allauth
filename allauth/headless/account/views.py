@@ -124,6 +124,8 @@ class ConfirmLoginCodeView(APIView):
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         response = self.process.finish(None)
+        if isinstance(response, RateLimitResponse):
+            return response
         return AuthenticationResponse.from_response(request, response)
 
     def get_input_kwargs(self) -> dict:
