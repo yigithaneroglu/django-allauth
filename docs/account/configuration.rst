@@ -106,8 +106,11 @@ Login
 
 ``ACCOUNT_LOGIN_BY_CODE_AUTO_SIGNUP`` (default: ``False``)
   Allow a user-initiated email login code to also register a new account.
-  Requires ``ACCOUNT_LOGIN_BY_CODE_ENABLED``. The same code email is sent
-  for existing and new addresses. After verification, a new account is
+  Requires ``ACCOUNT_LOGIN_BY_CODE_ENABLED`` and ``ACCOUNT_UNIQUE_EMAIL``.
+  This enables email login by code even if email is not listed in
+  ``ACCOUNT_LOGIN_METHODS``. The same code email is sent for existing and
+  new addresses. Codes issued for an existing account remain bound to
+  that account. After verification, a new account is
   created only if signup is open and the configured signup form accepts
   the verified email as its sole input. Configure ``ACCOUNT_SIGNUP_FIELDS``
   accordingly, for example ``["email*"]``. If the form requires additional

@@ -82,7 +82,10 @@ def settings_check(app_configs, **kwargs):
 
     # If login includes email, email must be unique
     if (
-        app_settings.LoginMethod.EMAIL in app_settings.LOGIN_METHODS
+        (
+            app_settings.LoginMethod.EMAIL in app_settings.LOGIN_METHODS
+            or app_settings.LOGIN_BY_CODE_AUTO_SIGNUP
+        )
         and not app_settings.UNIQUE_EMAIL
     ):
         ret.append(

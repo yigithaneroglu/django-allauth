@@ -16,7 +16,7 @@ from allauth.account.internal.flows.phone_verification import verify_phone_indir
 from allauth.account.internal.flows.signup import complete_signup
 from allauth.account.internal.stagekit import clear_login, stash_login
 from allauth.account.internal.userkit import filter_users_by_email
-from allauth.account.models import Login
+from allauth.account.models import EmailAddress, Login
 from allauth.account.stages import LoginByCodeStage, LoginStageController
 from allauth.core import ratelimit
 from allauth.core.internal.httpkit import headed_redirect_response
@@ -45,6 +45,10 @@ class LoginCodeVerificationProcess(BaseConfirmAuthenticationCodeProcess):
         if self.send_code_to_unknown_email and email:
             self.abort()
             users = filter_users_by_email(email, prefer_verified=True, for_login=True)
+            # A code issued for an existing account must not authenticate a
+            # different account or recreate a deleted account.
+            if user is not None and (len(users) != 1 or users[0] != user):
+                return headed_redirect_response("account_login")
             if not users:
                 return self._signup(email, redirect_url)
             if len(users) != 1:
@@ -98,7 +102,11 @@ class LoginCodeVerificationProcess(BaseConfirmAuthenticationCodeProcess):
                 except ValidationError:
                     pass
                 except IntegrityError:
-                    if not filter_users_by_email(email, for_login=True):
+                    # Only fall back when a concurrent signup has claimed the
+                    # verified email address.
+                    if not EmailAddress.objects.filter(
+                        email=email, verified=True
+                    ).exists():
                         raise
                 else:
                     record_authentication(request, user, method="code", email=email)

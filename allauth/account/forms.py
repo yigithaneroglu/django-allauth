@@ -765,14 +765,16 @@ class RequestLoginCodeForm(forms.Form):
         adapter = get_adapter()
         email = self.cleaned_data["email"]
         if email:
-            self._user = None
-            if not app_settings.LOGIN_BY_CODE_AUTO_SIGNUP:
-                users = filter_users_by_email(
-                    email, is_active=True, prefer_verified=True, for_login=True
-                )
-                if not users and not app_settings.PREVENT_ENUMERATION:
-                    raise adapter.validation_error("unknown_email")
-                self._user = users[0] if users else None
+            auto_signup = app_settings.LOGIN_BY_CODE_AUTO_SIGNUP
+            users = filter_users_by_email(
+                email,
+                is_active=None if auto_signup else True,
+                prefer_verified=True,
+                for_login=True,
+            )
+            if not users and not auto_signup and not app_settings.PREVENT_ENUMERATION:
+                raise adapter.validation_error("unknown_email")
+            self._user = users[0] if users else None
             if not ratelimit.consume(
                 context.request, action="request_login_code", key=email.lower()
             ):

@@ -198,9 +198,11 @@ def test_login_by_code_expired(headless_reverse, user, client, mailoutbox):
     assert resp.status_code == HTTPStatus.CONFLICT
 
 
+@pytest.mark.parametrize("auto_signup", [False, True])
 def test_login_by_code_user_deleted(
-    headless_reverse, user, client, mailoutbox, get_last_login_code
+    headless_reverse, user, client, mailoutbox, get_last_login_code, settings, auto_signup
 ):
+    settings.ACCOUNT_LOGIN_BY_CODE_AUTO_SIGNUP = auto_signup
     resp = client.post(
         headless_reverse("headless:account:request_login_code"),
         data={"email": user.email},
@@ -209,6 +211,7 @@ def test_login_by_code_user_deleted(
     assert resp.status_code == HTTPStatus.UNAUTHORIZED
     code = get_last_login_code()
 
+    email = user.email
     user.delete()
 
     resp = client.post(
@@ -217,6 +220,7 @@ def test_login_by_code_user_deleted(
         content_type="application/json",
     )
     assert resp.status_code == HTTPStatus.CONFLICT
+    assert not EmailAddress.objects.filter(email=email).exists()
 
 
 def test_post_login_code_when_flow_not_pending(
